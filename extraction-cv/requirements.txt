@@ -1,3 +1,7 @@
 PyMuPDF
 python-docx
 pytest
+scikit-learn
+pandas
+numpy
+joblib

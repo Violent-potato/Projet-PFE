@@ -61,9 +61,13 @@ Ouvrez deux terminaux depuis la racine du projet.
 ### Terminal 1 — API
 
 ```powershell
-cd .\upload-doc
-python -m uvicorn backend.main:app --reload --port 8000
+cd .\extraction-cv
+python -m uvicorn api:app --reload --port 8000
 ```
+
+Le frontend utilise l'API de `extraction-cv` (`/cv/analyze` : extraction du texte
++ détection des erreurs, puis `/correction/apply` et `/correction/rewrite`).
+La correction grammaticale nécessite Java (LanguageTool).
 
 L'API est accessible sur :
 - http://127.0.0.1:8000
@@ -178,4 +182,3 @@ npm run build
 # tests Python
 python -m pytest .\extraction-cv .\upload-doc\backend -v
 ```
-

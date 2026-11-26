@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
 import "./App.css";
+import CvCorrection from "./components/CvCorrection.jsx";
+import { postForm } from "./api.js";
 
 //trashcan pour l'option de retirer le doc déposé
 function TrashIcon({ size = 22 }) {
@@ -28,16 +30,33 @@ function TrashIcon({ size = 22 }) {
 const ACCEPTED_EXTENSIONS = [".pdf", ".docx"];
 const FORMAT_ERROR = "Impossible d'importer le CV, format non supporté";
 
+const hasSupportedExtension = (name) =>
+  ACCEPTED_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext));
+
 export default function App() {
   const inputRef = useRef(null);
   const [file, setFile] = useState(null);
+  const [language, setLanguage] = useState("fr");
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState(null);
   const [errorKey, setErrorKey] = useState(0);
+  const [result, setResult] = useState(null);
+  const [analysisId, setAnalysisId] = useState(0);
+
+  const showError = (message) => {
+    setError(message);
+    setErrorKey((k) => k + 1);
+  };
 
   const selectFile = (selectedFile) => {
+    if (!selectedFile) return;
+
+    if (!hasSupportedExtension(selectedFile.name)) {
+      showError(FORMAT_ERROR);
+      return;
+    }
+
     setFile(selectedFile);
     setError("");
     setResult(null);
@@ -46,13 +65,12 @@ export default function App() {
   const handleDrop = (e) => {
     e.preventDefault();
     setIsDragging(false);
-    const dropped = e.dataTransfer.files[0];
-    if (dropped) selectFile(dropped);
+    selectFile(e.dataTransfer.files[0]);
   };
 
   const handleSelect = (e) => {
-    const selected = e.target.files[0];
-    if (selected) selectFile(selected);
+    selectFile(e.target.files[0]);
+    e.target.value = ""; //permet de choisir le même fichier
   };
 
   //option pour retirer le fichier déposé
@@ -60,47 +78,39 @@ export default function App() {
     setFile(null);
     setError("");
     setResult(null);
-    if (inputRef.current) inputRef.current.value = ""; //permet de choisir le même fichier
   };
 
   const handleZoneAction = () =>
     file ? removeFile() : inputRef.current.click();
 
+  // Envoie le CV à l'API : extraction du texte + détection des erreurs
   const handleUpload = async () => {
     if (!file || isUploading) return;
 
-    //Vérification du format avant envoi à l'API
-    const isSupported = ACCEPTED_EXTENSIONS.some((ext) =>
-      file.name.toLowerCase().endsWith(ext)
-    );
-    if (!isSupported) {
-      setResult(null);
-      setError(FORMAT_ERROR);
-      setErrorKey((k) => k + 1);
-      return;
-    }
-
     const formData = new FormData();
     formData.append("file", file);
+    formData.append("language", language);
     setIsUploading(true);
     setError("");
     setResult(null);
 
     try {
-      const apiUrl = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
-      const response = await fetch(`${apiUrl}/cv/upload`, {
-        method: "POST",
-        body: formData,
-      });
-      const data = await response.json();
+      const data = await postForm(
+        "/cv/analyze",
+        formData,
+        "Erreur lors de l'analyse du CV."
+      );
 
-      if (!response.ok) {
-        throw new Error(data.detail || "Erreur lors de l'extraction du CV.");
+      if (!data.text) {
+        throw new Error(
+          data.warnings?.[0] || "Aucun texte extractible dans ce document."
+        );
       }
 
       setResult(data);
+      setAnalysisId((id) => id + 1);
     } catch (uploadError) {
-      setError(uploadError.message || "Impossible de contacter l'API.");
+      showError(uploadError.message);
     } finally {
       setIsUploading(false);
     }
@@ -113,9 +123,7 @@ export default function App() {
 
         <div className="cv-card">
           <div
-            className={`cv-dropzone${isDragging ? " is-dragging" : ""}${
-              file ? " has-file" : ""
-            }`}
+            className={`cv-dropzone${isDragging ? " is-dragging" : ""}`}
             onDragOver={(e) => {
               e.preventDefault();
               setIsDragging(true);
@@ -124,35 +132,47 @@ export default function App() {
             onDrop={handleDrop}
             onClick={handleZoneAction}
             role="button"
-            aria-label={file ? "Retirer le document" : undefined}
             tabIndex={0}
             onKeyDown={(e) => e.key === "Enter" && handleZoneAction()}
           >
             <input
               ref={inputRef}
               type="file"
-              accept=".pdf,.docx"
+              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               onChange={handleSelect}
               style={{ display: "none" }}
             />
-            <div>
-              {file && <p className="cv-file-name">{file.name}</p>}
-              <p className="cv-hint">.pdf et .docx autorisés</p>
-            </div>
-            {file && (
-              <div className="cv-veil" aria-hidden="true">
-                <TrashIcon />
-                <span>Retirer le document</span>
-              </div>
+            {file ? (
+              <>
+                <p className="cv-file-name">{file.name}</p>
+                <span className="cv-veil">
+                  <TrashIcon /> Retirer
+                </span>
+              </>
+            ) : (
+              <p className="cv-hint">
+                Glissez un document ici ou cliquez pour le choisir
+              </p>
             )}
           </div>
+
+          <select
+            className="cv-select"
+            aria-label="Langue du CV"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+            disabled={isUploading}
+          >
+            <option value="fr">CV en français</option>
+            <option value="en">CV en anglais</option>
+          </select>
 
           <button
             className="cv-button"
             onClick={handleUpload}
             disabled={!file || isUploading}
           >
-            {isUploading ? "Importation…" : "Importer"}
+            {isUploading ? "Analyse…" : "Importer et analyser"}
           </button>
 
           <div className="cv-error-slot">
@@ -165,8 +185,8 @@ export default function App() {
         </div>
 
         {result && (
-          <div className="cv-result">
-            <p>
+          <>
+            <p className="cv-summary">
               {result.format} · {result.character_count} caractères
               {result.page_count != null && ` · ${result.page_count} page(s)`}
             </p>
@@ -175,8 +195,13 @@ export default function App() {
                 {warning}
               </p>
             ))}
-            <pre className="cv-extracted">{result.text}</pre>
-          </div>
+            <CvCorrection
+              key={analysisId}
+              text={result.text}
+              language={result.language}
+              corrections={result.corrections}
+            />
+          </>
         )}
       </section>
     </main>

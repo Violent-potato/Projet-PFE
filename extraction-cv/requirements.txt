@@ -1,7 +1,11 @@
 PyMuPDF
 python-docx
 pytest
-language-tool-python
 fastapi
 uvicorn[standard]
 python-multipart
+language-tool-python
+scikit-learn
+pandas
+numpy
+joblib

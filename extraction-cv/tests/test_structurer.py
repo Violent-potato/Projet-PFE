@@ -2,7 +2,7 @@
 import sys
 
 sys.path.insert(0, "extraction-cv")
-
+from structuring.structurer import structure_cv
 from structuring.heading_detector import detect_headings
 from structuring.semantic_classifier import classify_section_content
 
@@ -88,3 +88,47 @@ def test_ignore_unknown_content():
     )
 
     assert result is None
+def test_structure_cv_normal():
+    text = (
+        "Formation\n"
+        "Master informatique\n"
+        "Université Paris-Saclay\n"
+        "Expérience professionnelle\n"
+        "Stage Python\n"
+        "Compétences techniques\n"
+        "Python, SQL\n"
+    )
+
+    result = structure_cv(text)
+
+    assert result["education"] == (
+        "Master informatique\nUniversité Paris-Saclay"
+    )
+    assert result["experience"] == "Stage Python"
+    assert result["skills"] == "Python, SQL"
+
+
+def test_structure_cv_empty():
+    assert structure_cv("") == {}
+
+
+def test_structure_cv_no_heading():
+    assert structure_cv("Python, Java, SQL") == {}
+
+
+def test_structure_cv_repeated_sections():
+    text = (
+        "Formation\n"
+        "Master informatique\n"
+        "Expérience professionnelle\n"
+        "Stage Python\n"
+        "Formation\n"
+        "Licence informatique\n"
+    )
+
+    result = structure_cv(text)
+
+    assert result["education"] == (
+        "Master informatique\nLicence informatique"
+    )
+    assert result["experience"] == "Stage Python"

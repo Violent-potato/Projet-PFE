@@ -15,8 +15,9 @@
   --dash: #fffdff;
   --blue: #a9c4f7;
 
-  position: fixed;
-  inset: 0;
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
   overflow-y: auto;
   display: flex;
   background: linear-gradient(
